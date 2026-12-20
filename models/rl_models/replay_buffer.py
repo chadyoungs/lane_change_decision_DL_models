@@ -1,49 +1,44 @@
-"""Uniform experience replay buffer shared by DQN variants."""
+"""Uniform experience replay buffer shared by the DQN variants."""
+
+from __future__ import annotations
 
 import random
-import numpy as np
 from collections import deque
+from typing import NamedTuple
+
+import numpy as np
+
+
+class Batch(NamedTuple):
+    states: np.ndarray
+    actions: np.ndarray
+    rewards: np.ndarray
+    next_states: np.ndarray
+    dones: np.ndarray
 
 
 class ReplayBuffer:
-    """Circular buffer storing (s, a, r, s', done) transitions.
+    """Circular buffer of ``(s, a, r, s', done)`` transitions."""
 
-    Parameters
-    ----------
-    capacity : int
-        Maximum number of transitions to store.
-    seed : int, optional
-        Random seed for reproducible sampling.
-    """
+    def __init__(self, capacity: int = 100_000, seed: int = 42) -> None:
+        self.buffer: deque[tuple] = deque(maxlen=capacity)
+        self.rng = random.Random(seed)
 
-    def __init__(self, capacity=100_000, seed=42):
-        self.buffer = deque(maxlen=capacity)
-        self.rng    = random.Random(seed)
-
-    def push(self, state, action, reward, next_state, done):
-        """Store one transition."""
+    def push(self, state, action: int, reward: float, next_state, done: bool) -> None:
         self.buffer.append((state, action, reward, next_state, done))
 
-    def sample(self, batch_size):
-        """Sample a random mini-batch.
-
-        Returns
-        -------
-        states      : np.ndarray  (batch_size, state_dim)
-        actions     : np.ndarray  (batch_size,)
-        rewards     : np.ndarray  (batch_size,)
-        next_states : np.ndarray  (batch_size, state_dim)
-        dones       : np.ndarray  (batch_size,) bool
-        """
-        batch      = self.rng.sample(self.buffer, batch_size)
+    def sample(self, batch_size: int) -> Batch:
+        if batch_size > len(self.buffer):
+            raise ValueError(f"cannot sample {batch_size} transitions from buffer of {len(self.buffer)}")
+        batch = self.rng.sample(self.buffer, batch_size)
         states, actions, rewards, next_states, dones = zip(*batch)
-        return (
-            np.array(states,      dtype=np.float32),
-            np.array(actions,     dtype=np.int64),
-            np.array(rewards,     dtype=np.float32),
-            np.array(next_states, dtype=np.float32),
-            np.array(dones,       dtype=np.bool_),
+        return Batch(
+            np.asarray(states, dtype=np.float32),
+            np.asarray(actions, dtype=np.int64),
+            np.asarray(rewards, dtype=np.float32),
+            np.asarray(next_states, dtype=np.float32),
+            np.asarray(dones, dtype=np.bool_),
         )
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.buffer)

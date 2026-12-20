@@ -1,0 +1,23 @@
+# Base configuration for the lane-change decision project.
+# Single source of truth: every script reads from here (via configs.config /
+# configs.settings).  Override any field with an environment variable, e.g.
+#   LC_DATASET__ROOT=/path/to/highd
+
+dataset:
+  # Portable default (expanded with ~). Override on the machine doing the run:
+  #   export LC_DATASET__ROOT=/path/to/highd-dataset-v1.0
+  #   or: python run.py doctor --data-root /path/to/highd-dataset-v1.0
+  root: ~/highd-dataset-v1.0
+  frame_rate: 25
+
+features:
+  choice: CNN_FC          # CNN_FC (DOP) | Normal (RNN)
+  lane_change_keep_ratio: 1
+  frame_taken: 50         # 50 frames = 2 s
+  frame_before: 25        # 25 frames = 1 s
+  frame_consist: 300      # 300 frames = 12 s for lane-keep
+  frame_before_flag: false
+  safety_time_headway: 1.5
+
+output:
+  dir: output

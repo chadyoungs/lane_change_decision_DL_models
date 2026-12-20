@@ -10,7 +10,9 @@ from pathlib import Path
 
 sys.path.append(Path(__file__).parent.parent.absolute().as_posix())
 
-from configs.config import DATASET_ROOT
+from configs.settings import load_settings
+
+DATASET_ROOT = str(load_settings().dataset.root)
 from features.raw_data_reading import (
     FRAME,
     LANE_ID,
@@ -58,7 +60,9 @@ def setup_logger():
     ch.setFormatter(formatter)
 
     # 文件输出，全部DEBUG写入文件
-    fh = logging.FileHandler(LOG_D年  IR / "simulation.log", encoding="utf‑8")
+    log_dir = Path(__file__).resolve().parent.parent / "output" / "conscend"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    fh = logging.FileHandler(log_dir / "simulation.log", encoding="utf-8")
     fh.setLevel(logging.DEBUG)
     fh.setFormatter(formatter)
 

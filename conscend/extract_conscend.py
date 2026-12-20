@@ -7,7 +7,9 @@ sys.path.append(Path(__file__).parent.parent.absolute().as_posix())
 
 from conscend.scenario_extraction import ConScenDExtractor
 
-from configs.config import DATASET_ROOT
+from configs.settings import load_settings
+
+DATASET_ROOT = str(load_settings().dataset.root)
 
 
 def parse_args():

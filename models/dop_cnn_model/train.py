@@ -1,116 +1,112 @@
-import os
-import sys
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-PRE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+"""Train the DOP CNN (CN_FC) on DOP features from the scene library.
 
-import numpy as np
+Train/test split is grouped by recording id.  Best checkpoint (highest test
+accuracy) is saved as a plain ``state_dict``; training curves are written next
+to it.
+
+Usage
+-----
+    python -m models.dop_cnn_model.train --epochs 100 --checkpoint output/best_accuracy_net.pth
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
 
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
 import torch.optim as optim
 from torch.utils.data import DataLoader
 
-from models.dop_cnn_model.dataset import DataSet
-import time
-
+from features.splits import prepare_split
+from models.dop_cnn_model.dataset import DOP_KEYS, DopDataset
 from models.dop_cnn_model.model import CN_FC
-torch.manual_seed(1)
+from training.engine import get_logger, resolve_device, save_state_dict, seed_everything
+from training.evaluation import evaluate_classifier
+from training.plotting import plot_history
 
-# with GPU
-if torch.cuda.device_count() > 1:
-    os.environ['CUDA_VISIBLE_DEVICES'] = '0,1'
-    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
-elif torch.cuda.device_count() == 1:
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+logger = get_logger("cnn.train")
 
-os.makedirs("output", exist_ok=True)
-net_path = f"{PRE_DIR}/output/best_accuracy_net.pth"
 
-# set hyper-parameters
-batch_size = 16
-num_epoch = 100
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Train the DOP CNN lane-change model")
+    parser.add_argument("--db", default="output/scenes/scenes.db")
+    parser.add_argument("--features-dir", default="output/scenes/features")
+    parser.add_argument("--checkpoint", default="output/best_accuracy_net.pth")
+    parser.add_argument("--epochs", type=int, default=100)
+    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--test-ratio", type=float, default=0.2)
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--max-scenes", type=int, default=None, help="cap scenes per split (smoke tests)")
+    parser.add_argument("--num-workers", type=int, default=0)
+    parser.add_argument("--device", default="auto")
+    args = parser.parse_args()
 
-# model, loss_function and optimizer
-model = CN_FC()
-if torch.cuda.device_count() > 1:
-    model = nn.DataParallel(model.to(device))
-elif torch.cuda.device_count() == 1:
-    model = model.to(device)
+    seed_everything(args.seed)
+    device = resolve_device(args.device)
 
-loss_function = nn.CrossEntropyLoss()
+    train_scenes, test_scenes = prepare_split(
+        args.db, args.features_dir, test_ratio=args.test_ratio, seed=args.seed,
+        keys=DOP_KEYS, max_scenes=args.max_scenes,
+    )
+    train_set, test_set = DopDataset(train_scenes), DopDataset(test_scenes)
+    if not len(train_set) or not len(test_set):
+        raise SystemExit("No usable DOP scenes in the scene library for the requested split.")
 
-optimizer = optim.Adam(model.parameters(), lr=0.001)
+    train_loader = DataLoader(train_set, batch_size=args.batch_size, shuffle=True,
+                              num_workers=args.num_workers)
+    test_loader = DataLoader(test_set, batch_size=args.batch_size, shuffle=False,
+                             num_workers=args.num_workers)
+    logger.info("train %d scenes (%d recordings) | test %d scenes (%d recordings)",
+                len(train_set), len(train_set.recordings()), len(test_set), len(test_set.recordings()))
 
-# get the dataloader
-train_loader = DataLoader(DataSet("training"), shuffle=True, num_workers=4, batch_size=batch_size)
-test_loader = DataLoader(DataSet("testing"), shuffle=True, num_workers=4, batch_size=batch_size)
+    model = CN_FC().to(device)
+    if torch.cuda.is_available() and torch.cuda.device_count() > 1:
+        logger.info("using DataParallel on %d GPUs", torch.cuda.device_count())
+        model = nn.DataParallel(model)
+    loss_fn = nn.CrossEntropyLoss()
+    optimizer = optim.Adam(model.parameters(), lr=args.lr)
 
-accuracy_best = 0
+    def forward(batch):
+        ego, sur, vector, labels = batch
+        logits = model(ego.float().to(device), sur.float().to(device), vector.float().to(device))
+        return logits, labels.to(device)
 
-for epoch in range(1, num_epoch+1):
-    start = time.time()
-    total_num = 0
-    total_loss = 0.0
-    for batch_idx, (ego_dop_data, sur_dop_data, ego_vector_data, labels) in enumerate(train_loader):
-        # Step 1. Remember that Pytorch accumulates gradients.
-        # We need to clear them out before each instance
-        optimizer.zero_grad()
+    history: dict[str, list[float]] = {"train_loss": [], "test_acc": []}
+    best_acc = -1.0
+    for epoch in range(1, args.epochs + 1):
+        model.train()
+        total_loss, total_num = 0.0, 0
+        for batch in train_loader:
+            ego, sur, vector, labels = batch
+            optimizer.zero_grad()
+            logits = model(ego.float().to(device), sur.float().to(device), vector.float().to(device))
+            loss = loss_fn(logits, labels.to(device))
+            loss.backward()
+            optimizer.step()
+            total_loss += loss.item()
+            total_num += len(labels)
 
-        # Step 2. Run our forward pass.
-        if torch.cuda.device_count() >= 1:
-            ego_dop_data = ego_dop_data.float().to(device)
-            sur_dop_data = sur_dop_data.float().to(device)
-            ego_vector_data = ego_vector_data.float().to(device)
-        tag_scores = model(ego_dop_data, sur_dop_data, ego_vector_data)
-        
-        # Step 3. Compute the loss, gradients, and update the parameters by
-        #  calling optimizer.step()
-        if torch.cuda.device_count() >= 1:
-            labels = labels.to(device)
-        loss = loss_function(tag_scores, labels)
-        total_loss += loss.item()
-        total_num += batch_size
-        
-        loss.backward()
-        optimizer.step()
+        test_metrics = evaluate_classifier(model, test_loader, device, forward)
+        avg_loss = total_loss / max(total_num, 1)
+        history["train_loss"].append(avg_loss)
+        history["test_acc"].append(test_metrics.accuracy)
+        logger.info("epoch %3d | loss %.4f | test_acc %.4f | test_miss %.4f | test_fa %.4f",
+                    epoch, avg_loss, test_metrics.accuracy,
+                    test_metrics.miss_rate, test_metrics.false_alarm_rate)
 
-    end = time.time()
-    print("\nEpoch", epoch, " run time:", end-start)
-    print("loss:", total_loss/total_num)
+        if test_metrics.accuracy > best_acc:
+            best_acc = test_metrics.accuracy
+            state = model.module.state_dict() if isinstance(model, nn.DataParallel) else model.state_dict()
+            save_state_dict(state, args.checkpoint)
+            logger.info("saved best checkpoint (acc=%.4f) -> %s", best_acc, args.checkpoint)
 
-    # See what the scores are after training
-    correct, total = 0, 0
-    miss, false_alarm = 0, 0
-    
-    with torch.no_grad():
-        for batch_idx, (ego_dop_data, sur_dop_data, ego_vector_data, labels) in enumerate(test_loader):
-            if torch.cuda.device_count() >= 1:
-                ego_dop_data = ego_dop_data.float().to(device)
-                sur_dop_data = sur_dop_data.float().to(device)
-                ego_vector_data = ego_vector_data.float().to(device)
-                labels = labels.to(device)
+    plot_path = Path(args.checkpoint).with_name("plots") / "cnn_training.png"
+    plot_history(history, plot_path, title="CNN training history")
+    logger.info("best test accuracy: %.4f | curves: %s", best_acc, plot_path)
 
-            output_scores = model(ego_dop_data, sur_dop_data, ego_vector_data)
-            for output_score, label in zip(output_scores, labels):
-                _, idx = output_score.max(0)
 
-                if label != 0 and idx == 0:
-                    miss += 1
-                if label == 0 and idx != 0:
-                    false_alarm += 1
-                if idx == label:
-                    correct += 1
-                total += 1
-        
-        accuracy = correct/total
-        if accuracy > accuracy_best:
-            accuracy_best = accuracy
-            torch.save(model, net_path)
-        
-        print("testing miss rate:", miss / total)
-        print("testing false alarm rate:", false_alarm / total)
-        print("testing accuracy:", accuracy)
-    
-print("best accuray:", accuracy_best)
-
+if __name__ == "__main__":
+    main()

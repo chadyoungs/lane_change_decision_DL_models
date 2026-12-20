@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lane-change-decision"
+version = "0.2.0"
+description = "highD lane-change decision models: DOP CNN, LSTM RNN, DQN/PPO agents, SceneDB featurization, esmini export"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=2.0",
+  "pandas>=2.2",
+  "torch>=2.4",
+  "pydantic>=2.7",
+  "pydantic-settings>=2.3",
+  "pyyaml>=6.0",
+  "matplotlib>=3.8",
+  "pyarrow>=15",
+]
+
+[project.scripts]
+lc = "run:main"
+
+[tool.setuptools]
+py-modules = ["run"]
+
+[tool.setuptools.packages.find]
+include = [
+  "configs*",
+  "features*",
+  "metadata*",
+  "models*",
+  "training*",
+  "conscend*",
+]
+exclude = ["output*", "scripts*", "conscend/output*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]

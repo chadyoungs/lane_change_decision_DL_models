@@ -30,25 +30,6 @@ class OpenScenarioBuilder:
         target = SubElement(speed_action, "SpeedActionTarget")
         SubElement(target, "AbsoluteTargetSpeed", {"value": f"{max(speed, 0.0):.3f}"})
 
-    def _add_vehicle_entity(self, entities: Element, name: str) -> None:
-        scenario_object = SubElement(entities, "ScenarioObject", {"name": name})
-        vehicle = SubElement(scenario_object, "Vehicle", {"name": name, "vehicleCategory": "car"})
-        SubElement(vehicle, "BoundingBox")
-        SubElement(vehicle, "Performance", {"maxSpeed": "70", "maxAcceleration": "8", "maxDeceleration": "9"})
-
-    def _add_init_private_action(self, actions: Element, entity_ref: str, lane_id: int, x_position: float, speed: float) -> None:
-        private = SubElement(actions, "Private", {"entityRef": entity_ref})
-        private_action = SubElement(private, "PrivateAction")
-        teleport_action = SubElement(private_action, "TeleportAction")
-        position = SubElement(teleport_action, "Position")
-        SubElement(position, "LanePosition", {"roadId": "1", "laneId": str(lane_id), "offset": "0", "s": f"{max(x_position, 0.0):.3f}"})
-        private_action = SubElement(private, "PrivateAction")
-        longitudinal_action = SubElement(private_action, "LongitudinalAction")
-        speed_action = SubElement(longitudinal_action, "SpeedAction")
-        SubElement(speed_action, "SpeedActionDynamics", {"dynamicsShape": "step", "value": "0", "dynamicsDimension": "time"})
-        target = SubElement(speed_action, "SpeedActionTarget")
-        SubElement(target, "AbsoluteTargetSpeed", {"value": f"{max(speed, 0.0):.3f}"})
-
     def _add_parameter(self, parameter_declarations: Element, name: str, parameter_type: str, value: str) -> None:
         SubElement(
             parameter_declarations,
