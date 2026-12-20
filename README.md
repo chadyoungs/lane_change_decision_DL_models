@@ -158,7 +158,6 @@ models/
 conscend/           independent ALKS/ConScenD export + esmini replay / closed loop
 run.py              one-command task runner
 scripts/setup.sh    venv bootstrap
-scripts/migrate_npz_to_parquet.py  one-off .npz -> Parquet partition migration
 pyproject.toml      dependencies + package metadata + `lc` entry point
 ```
 
@@ -316,5 +315,5 @@ for replaying real highD scenes.
 - **`[missing] ...`** — `run.py` prints the exact prerequisite command.
 - **CNN on multiple GPUs** — `train-cnn` uses `nn.DataParallel` when >1 GPU is
   visible and saves a stripped `state_dict`, so `test-cnn` loads on 1 or N GPUs.
-- **Long jobs** — `build-scenes` takes a while; run it under `tmux`/`nohup`.
+- **Long jobs** — `build-scenes` takes a while; run it under `tmux`/`nohup` while you rented any GPU box.
 - **Run from any directory** — `run.py` forces the repo root as cwd.

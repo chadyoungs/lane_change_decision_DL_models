@@ -75,13 +75,18 @@ def check_scenes() -> None:
     require(FEATURES_DIR, "scene features", "run: python run.py build-scenes")
 
 
+def resolve_checkpoint(model: str, algo: str | None = None,
+                       override: str | None = None) -> Path:
+    """Checkpoint path: CLI override or default output location (no existence check)."""
+    if override:
+        return Path(override).expanduser()
+    return CHECKPOINTS[model](algo) if callable(CHECKPOINTS[model]) else CHECKPOINTS[model]
+
+
 def check_checkpoint(model: str, algo: str | None = None,
                      override: str | None = None) -> Path:
-    if override:
-        path = Path(override).expanduser()
-        require(path, f"{model.upper()} checkpoint", f"path not found: {path}")
-        return path
-    path = CHECKPOINTS[model](algo) if callable(CHECKPOINTS[model]) else CHECKPOINTS[model]
+    """For test tasks: resolve the checkpoint and fail early if it does not exist."""
+    path = resolve_checkpoint(model, algo, override)
     hint = f"run: python run.py train-{model}" + (f" --algo {algo}" if algo else "")
     require(path, f"{model.upper()} checkpoint", hint)
     return path
@@ -112,7 +117,7 @@ def task_build_scenes(a) -> list[list[str]]:
 def task_train_cnn(a) -> list[list[str]]:
     check_scenes()
     cmd = _module("models.dop_cnn_model.train", "--db", DB, "--features-dir", FEATURES_DIR,
-                  "--checkpoint", check_checkpoint("cnn", override=a.checkpoint), "--device", a.device)
+                  "--checkpoint", resolve_checkpoint("cnn", override=a.checkpoint), "--device", a.device)
     cmd += _opt("--epochs", a.epochs) + _opt("--batch-size", a.batch_size) + _opt("--max-scenes", a.max_scenes)
     return [cmd + a.extra]
 
@@ -129,7 +134,7 @@ def task_test_cnn(a) -> list[list[str]]:
 def task_train_rnn(a) -> list[list[str]]:
     check_scenes()
     cmd = _module("models.rnn_model.train", "--db", DB, "--features-dir", FEATURES_DIR,
-                  "--checkpoint", check_checkpoint("rnn", override=a.checkpoint), "--device", a.device)
+                  "--checkpoint", resolve_checkpoint("rnn", override=a.checkpoint), "--device", a.device)
     cmd += _opt("--epochs", a.epochs) + _opt("--batch-size", a.batch_size) + _opt("--max-scenes", a.max_scenes)
     return [cmd + a.extra]
 
