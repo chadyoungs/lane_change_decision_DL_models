@@ -1,6 +1,6 @@
 """End-to-end esmini offline replay driven by the SceneDB scene library.
 
-Unlike ``extract_conscend.py`` (ConScenD/ALKS, which enforces a 60 km/h cap and
+Unlike ``extract_conscend.py`` (ConScenD/ALKS, which enforces a 120 km/h cap and
 therefore produces almost nothing from highway data), this pipeline replays any
 scene from our own library (``output/scenes/scenes.db``):
 

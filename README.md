@@ -280,7 +280,7 @@ OpenX"**. It is self-contained under `conscend/` and does not depend on the
 model/training packages.
 
 Implemented scenario logic:
-- ALKS speed-domain filtering at the `60 km/h` equivalent
+- ALKS speed-domain filtering at the `120 km/h` equivalent
 - lane-change detection from `laneId` transitions
 - cut-in classification using adjacent following / alongside vehicles
 - non-lane-change classification for free driving and car following
@@ -291,7 +291,7 @@ python conscend/extract_conscend.py --recordings 1 2 3
 python conscend/extract_conscend.py --dataset-root /path/to/highd-dataset-v1.0
 ```
 
-Since this filters around 60 km/h, highway recordings produce very few scenes;
+Since this filters around 120 km/h,
 `conscend/esmini/replay_scene.py` (SceneDB-driven) is the more practical path
 for replaying real highD scenes.
 
@@ -301,19 +301,11 @@ for replaying real highD scenes.
 
 - Python 3.10+ (3.12 recommended)
 - `bash scripts/setup.sh` (venv + `pip install -e .`)
-- torch 2.7.1 (CUDA build on a GPU box; CPU works but is slow)
-- matplotlib is used for the shared plots (`training/plotting.py`)
 
 ---
 
 ## Troubleshooting
 
-- **`cuda available: False` on a GPU box** — install a CUDA build of torch
-  matching the driver via `TORCH_INDEX_URL=... bash scripts/setup.sh`, then
-  `python run.py doctor`.
-- **CUDA out of memory** — lower `--batch-size` (CNN default 16, RNN/RL 64).
-- **`[missing] ...`** — `run.py` prints the exact prerequisite command.
 - **CNN on multiple GPUs** — `train-cnn` uses `nn.DataParallel` when >1 GPU is
   visible and saves a stripped `state_dict`, so `test-cnn` loads on 1 or N GPUs.
 - **Long jobs** — `build-scenes` takes a while; run it under `tmux`/`nohup` while you rented any GPU box.
-- **Run from any directory** — `run.py` forces the repo root as cwd.
